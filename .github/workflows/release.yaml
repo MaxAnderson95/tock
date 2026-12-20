@@ -5,8 +5,7 @@ on:
     tags:
       - 'v[0-9]*.[0-9]*.[0-9]*'
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
@@ -15,28 +14,35 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
+    permissions:
+      contents: read
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     outputs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate annotated SemVer tag
+      - name: Require an annotated tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          if [[ "$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" --jq .object.type)" != tag ]]; then
+            echo "::error::$TAG is a lightweight tag; releases need an annotated tag (git tag -a)"
+            exit 1
+          fi
+
+      - name: Validate SemVer tag
         id: version
         env:
           TAG: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          # The checkout does not keep the tag object, so ask GitHub whether the ref points at one.
-          if [[ "$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" --jq .object.type)" != tag ]]; then
-            echo "::error::Tag is not annotated: $TAG"
-            exit 1
-          fi
           version="${TAG#v}"
           number='(0|[1-9][0-9]*)'
           identifier='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
@@ -97,7 +103,7 @@ jobs:
 
       - name: Build and sign app
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           swift --version
@@ -140,7 +146,7 @@ jobs:
         run: |
           ditto -c -k --sequesterRsrc --keepParent build/Tock.app "build/Tock-${TAG}-macos-arm64.zip"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tock-macos-arm64
           path: build/Tock-*-macos-arm64.zip
@@ -162,7 +168,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tock-macos-arm64
           path: dist
@@ -179,4 +185,5 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             args+=(--prerelease --latest=false)
           fi
-          gh release create "$TAG" "dist/Tock-${TAG}-macos-arm64.zip" "${args[@]}"
+          (cd dist && sha256sum "Tock-${TAG}-macos-arm64.zip" > SHA256SUMS)
+          gh release create "$TAG" "dist/Tock-${TAG}-macos-arm64.zip" dist/SHA256SUMS "${args[@]}"

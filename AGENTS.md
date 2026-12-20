@@ -28,13 +28,13 @@ SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk bash scripts/test-
 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk bash scripts/build-app.sh --build-system native
 ```
 
-`scripts/test-swift.sh` adds the Command Line Tools Testing framework paths. `scripts/build-app.sh` builds `build/Tock.app` with the hardened runtime and signs it with `CODESIGN_IDENTITY`, or ad-hoc when that is unset. `VERSION` sets `CFBundleShortVersionString` (default `0.1.0`). Install by copying the app to `/Applications`. Bartender on macOS 27 cannot place menu bar items for apps running from `~/Applications` or other folders. `scripts/make-icons.sh` regenerates `assets/Tock.icns` from `assets/tock-icon.svg`.
+`scripts/test-swift.sh` adds the Command Line Tools Testing framework paths. `scripts/build-app.sh` builds `build/Tock.app` with the hardened runtime and signs it with `CODESIGN_IDENTITY`, or ad-hoc when that is unset. `APP_VERSION` sets `CFBundleShortVersionString` (default `0.0.0`), and `CFBundleVersion` is the UTC build time as `YYYYMMDDHHMMSS`. Install by copying the app to `/Applications`. Bartender on macOS 27 cannot place menu bar items for apps running from `~/Applications` or other folders. `scripts/make-icons.sh` regenerates `assets/Tock.icns` from `assets/tock-icon.svg`.
 
-CI runs on macOS 26 with Xcode (`DEVELOPER_DIR` in `.github/workflows/ci.yml`), so a local pass with Command Line Tools is not a CI-equivalent check.
+CI runs on macOS 26 with Xcode (`DEVELOPER_DIR` in `.github/workflows/ci.yaml`), so a local pass with Command Line Tools is not a CI-equivalent check.
 
 ## Release
 
-Push an annotated tag `vX.Y.Z`. `.github/workflows/release.yml` rejects lightweight and non-SemVer tags and fails early if a signing secret or variable is missing. It imports the Developer ID certificate into a temporary keychain, runs `scripts/build-app.sh` with `VERSION` and `CODESIGN_IDENTITY` set, notarizes and staples the app, checks that Gatekeeper accepts it as notarized, and publishes `Tock-vX.Y.Z-macos-arm64.zip` to a GitHub release with generated notes.
+Push an annotated tag `vX.Y.Z`. `.github/workflows/release.yaml` rejects lightweight and non-SemVer tags and fails early if a signing secret or variable is missing. It imports the Developer ID certificate into a temporary keychain, runs `scripts/build-app.sh` with `CODESIGN_IDENTITY` set and `APP_VERSION` set to the tag's `X.Y.Z` without any prerelease or build suffix, notarizes and staples the app, checks that Gatekeeper accepts it as notarized, and publishes `Tock-<tag>-macos-arm64.zip` (the full tag, prerelease suffix included) and its `SHA256SUMS` to a GitHub release with generated notes. A tag with a prerelease suffix publishes a prerelease that is not marked latest.
 
 ### Release signing
 
