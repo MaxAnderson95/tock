@@ -196,6 +196,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -244,11 +245,12 @@ jobs:
           bash scripts/appcast.sh > dist/appcast.xml
           gh release upload "$TAG" dist/appcast.xml
 
-  pages:
-    needs: [build, release]
-    if: needs.build.outputs.prerelease == 'false'
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/pages.yaml
+      # GitHub Pages only serves deployments from main: a deploy from this tag reports success while the site keeps
+      # serving the last main deployment. A GITHUB_TOKEN can still trigger workflow_dispatch, so deploy from main.
+      - name: Publish the update feed
+        if: needs.build.outputs.prerelease == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: gh workflow run pages.yaml --ref main
