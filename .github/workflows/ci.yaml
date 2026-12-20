@@ -55,3 +55,6 @@ jobs:
         run: |
           bash scripts/build-app.sh
           codesign --verify --deep --strict build/Tock.app
+
+      - name: Build disk image
+        run: bash scripts/build-dmg.sh build/Tock.app build/Tock.dmg

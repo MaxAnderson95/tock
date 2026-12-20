@@ -25,7 +25,7 @@ Requires macOS 26 on Apple Silicon.
 
 ## Install
 
-Download `Tock-vX.Y.Z-macos-arm64.zip` from the latest GitHub release (`SHA256SUMS` in the same release lists its checksum), unzip it, and move `Tock.app` to `/Applications`. Tock must run from `/Applications` for menu bar managers such as Bartender to place its icon on macOS 27.
+Download `Tock-vX.Y.Z-macos-arm64.dmg` from the latest GitHub release (`SHA256SUMS` in the same release lists its checksum), open it, drag Tock onto the Applications folder, then close the window and eject the disk image. Tock must run from `/Applications` for menu bar managers such as Bartender to place its icon on macOS 27.
 
 To build from source with Command Line Tools only (no Xcode), build against the macOS 26 SDK:
 
