@@ -15,13 +15,14 @@ final class SettingsNavigation {
 
 struct SettingsView: View {
     let store: Store
+    let updater: Updater
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
         ZStack {
             switch navigation.screen {
             case .list:
-                ServiceSettings(store: store, open: { navigation.screen = .editor($0) })
+                ServiceSettings(store: store, updater: updater, open: { navigation.screen = .editor($0) })
                     .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
             case .editor(let service):
                 ServiceEditor(store: store, existing: service, close: { navigation.screen = .list })
@@ -37,6 +38,7 @@ struct SettingsView: View {
 
 private struct ServiceSettings: View {
     let store: Store
+    @Bindable var updater: Updater
     let open: (Service?) -> Void
 
     var body: some View {
@@ -83,6 +85,29 @@ private struct ServiceSettings: View {
                     }
                     .toggleStyle(TockSwitch()).padding(14)
                 }
+                Panel(title: "Updates") {
+                    HStack {
+                        Text("Version \(appVersion)").fontWeight(.semibold)
+                        Spacer()
+                        Button("Check Now") { updater.checkForUpdates() }
+                            .buttonStyle(QuietButtonStyle()).disabled(!updater.canCheckForUpdates)
+                    }.padding(14)
+                    Divider().overlay(Palette.line)
+                    Toggle(isOn: $updater.checksAutomatically) {
+                        Text("Check for updates automatically").fontWeight(.semibold)
+                    }
+                    .toggleStyle(TockSwitch()).padding(14)
+                    Divider().overlay(Palette.line)
+                    Toggle(isOn: $updater.installsAutomatically) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Install updates automatically").fontWeight(.semibold)
+                            Text("Downloads updates in the background and installs them when Tock quits.")
+                                .font(.system(size: 11)).foregroundStyle(Palette.dust)
+                        }
+                    }
+                    .toggleStyle(TockSwitch()).padding(14)
+                    .disabled(!updater.checksAutomatically).opacity(updater.checksAutomatically ? 1 : 0.4)
+                }
             }
             .padding(.horizontal, 22).padding(.top, 34).padding(.bottom, 22)
         }
@@ -107,6 +132,10 @@ private struct ServiceSettings: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
+}
+
+private var appVersion: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
 }
 
 func summary(_ service: Service) -> String {
