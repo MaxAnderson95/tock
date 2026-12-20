@@ -115,7 +115,7 @@ jobs:
           swift --version
           bash scripts/build-app.sh
 
-      - name: Notarize and staple
+      - name: Notarize and staple the app
         env:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ vars.APP_STORE_CONNECT_API_KEY_ID }}
@@ -145,12 +145,62 @@ jobs:
           echo "$assessment"
           grep -q 'source=Notarized Developer ID' <<<"$assessment"
 
-      - name: Package app
+      - name: Build the disk image
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: bash scripts/build-dmg.sh build/Tock.app "build/Tock-${TAG}-macos-arm64.dmg"
+
+      - name: Sign, notarize and staple the disk image
+        env:
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ vars.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ vars.APP_STORE_CONNECT_API_ISSUER_ID }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          dmg="build/Tock-${TAG}-macos-arm64.dmg"
+          key="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$key"' EXIT
+          codesign --force --sign "$CODESIGN_IDENTITY" --timestamp "$dmg"
+          (umask 077 && printenv APP_STORE_CONNECT_API_KEY > "$key")
+          credentials=(--key "$key" --key-id "$APP_STORE_CONNECT_API_KEY_ID" --issuer "$APP_STORE_CONNECT_API_ISSUER_ID")
+          result="$(xcrun notarytool submit "$dmg" "${credentials[@]}" --wait --timeout 1h --output-format json)" || true
+          id="$(jq -r '.id // empty' <<<"$result")"
+          status="$(jq -r '.status // empty' <<<"$result")"
+          if [[ "$status" != Accepted ]]; then
+            echo "::error::Disk image notarization did not succeed (status: ${status:-none})"
+            echo "$result"
+            [[ -z "$id" ]] || xcrun notarytool log "$id" "${credentials[@]}" || true
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          assessment="$(spctl -a -t open --context context:primary-signature -vv "$dmg" 2>&1)"
+          echo "$assessment"
+          grep -q 'source=Notarized Developer ID' <<<"$assessment"
+
+      - name: Verify the disk image contents
         env:
           TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          ditto -c -k --sequesterRsrc --keepParent build/Tock.app "build/Tock-${TAG}-macos-arm64.zip"
+          dmg="build/Tock-${TAG}-macos-arm64.dmg"
+          mountpoint="$RUNNER_TEMP/tock-dmg"
+          mkdir -p "$mountpoint"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          contents="$(ls -A "$mountpoint")"
+          if [[ "$contents" != $'Applications\nTock.app' ]]; then
+            echo "::error::The disk image must hold only Tock.app and Applications, found: ${contents//$'\n'/, }"
+            exit 1
+          fi
+          if [[ ! -L "$mountpoint/Applications" || "$(readlink "$mountpoint/Applications")" != /Applications ]]; then
+            echo "::error::Applications in the disk image is not a symlink to /Applications"
+            exit 1
+          fi
+          codesign --verify --strict --deep --verbose=2 "$mountpoint/Tock.app"
+          spctl -a -vv "$mountpoint/Tock.app"
 
       - name: Sign the update for Sparkle
         id: sparkle
@@ -159,7 +209,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          archive="build/Tock-${TAG}-macos-arm64.zip"
+          archive="build/Tock-${TAG}-macos-arm64.dmg"
           plist=build/Tock.app/Contents/Info.plist
           key="$RUNNER_TEMP/sparkle.key"
           trap 'rm -f "$key"' EXIT
@@ -178,7 +228,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tock-macos-arm64
-          path: build/Tock-*-macos-arm64.zip
+          path: build/Tock-*-macos-arm64.dmg
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -219,8 +269,8 @@ jobs:
           if [[ "$PRERELEASE" == true ]]; then
             args+=(--prerelease --latest=false)
           fi
-          (cd dist && sha256sum "Tock-${TAG}-macos-arm64.zip" > SHA256SUMS)
-          gh release create "$TAG" "dist/Tock-${TAG}-macos-arm64.zip" dist/SHA256SUMS "${args[@]}"
+          (cd dist && sha256sum "Tock-${TAG}-macos-arm64.dmg" > SHA256SUMS)
+          gh release create "$TAG" "dist/Tock-${TAG}-macos-arm64.dmg" dist/SHA256SUMS "${args[@]}"
 
       # Prereleases stay out of the feed, so Sparkle only offers stable releases.
       - name: Attach the Sparkle appcast
@@ -231,7 +281,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           APP_NAME: Tock
           FEED_URL: https://tock.maxanderson.tech/updates/macos/appcast.xml
-          ASSET: Tock-${{ github.ref_name }}-macos-arm64.zip
+          ASSET: Tock-${{ github.ref_name }}-macos-arm64.dmg
           APP_VERSION: ${{ needs.build.outputs.version }}
           BUNDLE_VERSION: ${{ needs.build.outputs.bundle_version }}
           MINIMUM_SYSTEM_VERSION: ${{ needs.build.outputs.minimum_system_version }}
