@@ -17,7 +17,7 @@ Changing these loses or strands a user's saved services:
 
 ## Keychain
 
-`Vault` uses the file-based login keychain. The data protection keychain returns `errSecMissingEntitlement` (-34018) for ad-hoc signed apps because it needs a provisioning profile. Every rebuild changes the ad-hoc signature, so the first keychain read after installing a new build prompts once.
+`Vault` uses the file-based login keychain. The data protection keychain returns `errSecMissingEntitlement` (-34018) for ad-hoc signed apps because it needs a provisioning profile. Each item's access list trusts the signature of the build that allowed it. Release builds are signed with the same Developer ID, so a new release reads the items silently. Every local ad-hoc build has a new signature, so its first keychain read prompts once.
 
 ## Build and test
 
@@ -28,10 +28,24 @@ SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk bash scripts/test-
 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk bash scripts/build-app.sh --build-system native
 ```
 
-`scripts/test-swift.sh` adds the Command Line Tools Testing framework paths. `scripts/build-app.sh` builds `build/Tock.app`, ad-hoc signed; install by copying it to `/Applications`. Bartender on macOS 27 cannot place menu bar items for apps running from `~/Applications` or other folders. `scripts/make-icons.sh` regenerates `assets/Tock.icns` from `assets/tock-icon.svg`.
+`scripts/test-swift.sh` adds the Command Line Tools Testing framework paths. `scripts/build-app.sh` builds `build/Tock.app` with the hardened runtime and signs it with `CODESIGN_IDENTITY`, or ad-hoc when that is unset. `VERSION` sets `CFBundleShortVersionString` (default `0.1.0`). Install by copying the app to `/Applications`. Bartender on macOS 27 cannot place menu bar items for apps running from `~/Applications` or other folders. `scripts/make-icons.sh` regenerates `assets/Tock.icns` from `assets/tock-icon.svg`.
 
 CI runs on macOS 26 with Xcode (`DEVELOPER_DIR` in `.github/workflows/ci.yml`), so a local pass with Command Line Tools is not a CI-equivalent check.
 
 ## Release
 
-Push an annotated tag `vX.Y.Z`. `.github/workflows/release.yml` rejects lightweight and non-SemVer tags, builds the app, stamps the version into `Info.plist`, ad-hoc signs it, and publishes `Tock-vX.Y.Z-macos-arm64.zip` to a GitHub release with generated notes.
+Push an annotated tag `vX.Y.Z`. `.github/workflows/release.yml` rejects lightweight and non-SemVer tags and fails early if a signing secret or variable is missing. It imports the Developer ID certificate into a temporary keychain, runs `scripts/build-app.sh` with `VERSION` and `CODESIGN_IDENTITY` set, notarizes and staples the app, checks that Gatekeeper accepts it as notarized, and publishes `Tock-vX.Y.Z-macos-arm64.zip` to a GitHub release with generated notes.
+
+### Release signing
+
+The release workflow needs these repository settings:
+
+| Kind | Name | Contents |
+|---|---|---|
+| secret | `DEVELOPER_ID_P12` | Base64 of the `.p12` holding the Developer ID Application identity |
+| secret | `DEVELOPER_ID_P12_PASSWORD` | The `.p12` export password |
+| secret | `APP_STORE_CONNECT_API_KEY` | The raw text of the App Store Connect API `.p8` key |
+| variable | `APP_STORE_CONNECT_API_KEY_ID` | The key's Key ID |
+| variable | `APP_STORE_CONNECT_API_ISSUER_ID` | The Issuer ID |
+
+Only the release workflow reads them; CI builds stay ad-hoc signed.

@@ -37,7 +37,7 @@ open /Applications/Tock.app
 
 Tock turns on Launch at login the first time it runs. Change it in Settings.
 
-The build is ad-hoc signed. The keychain lets the build that saved your services read them silently. After you install a new build, macOS asks once whether Tock may use its keychain items; choose Always Allow.
+Releases are signed with a Developer ID and notarized by Apple, so macOS opens them without a warning and updates read your services silently. If you are upgrading from v0.1.0 or another ad-hoc signed build, macOS asks once per saved service whether Tock may use its keychain item; choose Always Allow. Builds from source are ad-hoc signed, so each new local build prompts the same way once.
 
 ## Use
 
