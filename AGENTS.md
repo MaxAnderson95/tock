@@ -5,7 +5,8 @@ A native SwiftUI menu bar app (AppKit `NSStatusItem` plus `NSPopover`) that gene
 ## Layout
 
 - `Sources/TockCore`: `Service` (RFC 6238 code generation and `otpauth://` parsing), `Base32`, and `Vault` (keychain storage). No UI.
-- `Sources/TockApp`: `Store` (app state, ordering, clipboard, launch at login), `CodeList` (popover), `Settings` (service list and editor), `Theme` (palette and shared controls), `main.swift` (status item, popover, and Settings window).
+- `Sources/TockApp`: `Store` (app state, ordering, clipboard, launch at login), `Updater` (Sparkle, with gentle reminders), `CodeList` (popover), `Settings` (service list and editor), `Theme` (palette and shared controls), `main.swift` (status item, popover, and Settings window).
+- `site/`: the static site at `https://tock.maxanderson.tech`, deployed by `.github/workflows/pages.yaml`. `/` is a placeholder kept free for a landing page; `/updates/macos/appcast.xml` is added at deploy time from the latest release.
 - `Tests/TockTests`: RFC 6238 Appendix B vectors, Base32, `otpauth://` parsing, and a `Vault` round trip against the real login keychain under a throwaway keychain service name.
 
 ## Contracts
@@ -14,6 +15,10 @@ Changing these loses or strands a user's saved services:
 
 - Keychain items: generic passwords with service `tech.maxanderson.tock`, account set to the Service UUID, and the JSON-encoded `Service` as data.
 - Bundle identifier `tech.maxanderson.tock` and the UserDefaults keys `order`, `clearsClipboard`, and `loginSetupCompleted`.
+
+Changing these strands every installed copy on its current version, because each copy polls this feed and verifies updates against this key:
+
+- `SUFeedURL` `https://tock.maxanderson.tech/updates/macos/appcast.xml` and `SUPublicEDKey` in `scripts/build-app.sh`. The private half is the `SPARKLE_ED_PRIVATE_KEY` secret, shared by all of Max's Mac apps.
 
 ## Keychain
 
@@ -36,6 +41,10 @@ CI runs on macOS 26 with Xcode (`DEVELOPER_DIR` in `.github/workflows/ci.yaml`),
 
 Push an annotated tag `vX.Y.Z`. `.github/workflows/release.yaml` rejects lightweight and non-SemVer tags and fails early if a signing secret or variable is missing. It imports the Developer ID certificate into a temporary keychain, runs `scripts/build-app.sh` with `CODESIGN_IDENTITY` set and `APP_VERSION` set to the tag's `X.Y.Z` without any prerelease or build suffix, notarizes and staples the app, checks that Gatekeeper accepts it as notarized, and publishes `Tock-<tag>-macos-arm64.zip` (the full tag, prerelease suffix included) and its `SHA256SUMS` to a GitHub release with generated notes. A tag with a prerelease suffix publishes a prerelease that is not marked latest.
 
+For a stable release it also signs the zip with Sparkle's `sign_update` (from the Swift package's artifacts, so it matches the linked Sparkle), renders the generated notes to HTML through GitHub's markdown API, writes `appcast.xml` with `scripts/appcast.sh`, attaches it to the release, and calls `pages.yaml` to publish it. Sparkle compares `CFBundleVersion`, which is why it must keep increasing. Prereleases never reach the feed. `pages.yaml` also runs on pushes to `site/`, republishing the latest release's appcast with the new site. The repository's `github-pages` environment allows deployments from `main` and from `v*` tags, and its custom domain is `tock.maxanderson.tech` (a DNS-only Cloudflare CNAME to `maxanderson95.github.io`).
+
+The build embeds `Sparkle.framework` in `Contents/Frameworks` without its XPC services, which only sandboxed apps use, adds the `@executable_path/../Frameworks` rpath, and signs Sparkle's `Autoupdate` and `Updater.app`, then the framework, then the app. Do not sign with `--deep`.
+
 ### Release signing
 
 The release workflow needs these repository settings:
@@ -47,5 +56,6 @@ The release workflow needs these repository settings:
 | secret | `APP_STORE_CONNECT_API_KEY` | The raw text of the App Store Connect API `.p8` key |
 | variable | `APP_STORE_CONNECT_API_KEY_ID` | The key's Key ID |
 | variable | `APP_STORE_CONNECT_API_ISSUER_ID` | The Issuer ID |
+| secret | `SPARKLE_ED_PRIVATE_KEY` | The Sparkle EdDSA private key, as exported by `generate_keys -x` |
 
 Only the release workflow reads them; CI builds stay ad-hoc signed.

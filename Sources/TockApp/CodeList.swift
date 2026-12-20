@@ -5,6 +5,7 @@ import TockCore
 /// The popover: every Service's current code, filterable by typing.
 struct CodeList: View {
     let store: Store
+    let updater: Updater
     let addService: () -> Void
     let showSettings: () -> Void
     let dismiss: () -> Void
@@ -51,8 +52,16 @@ struct CodeList: View {
             .animation(.spring(duration: 0.3, bounce: 0.1), value: matches.map(\.id))
             Divider().overlay(Palette.line)
             HStack {
-                Text(store.clearsClipboard ? "Copied codes clear after 30 seconds" : "Click a code to copy it")
-                    .font(.system(size: 11)).foregroundStyle(Palette.dust)
+                if let version = updater.pendingVersion {
+                    Button("Update to \(version)") {
+                        dismiss()
+                        updater.checkForUpdates()
+                    }
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.mint)
+                } else {
+                    Text(store.clearsClipboard ? "Copied codes clear after 30 seconds" : "Click a code to copy it")
+                        .font(.system(size: 11)).foregroundStyle(Palette.dust)
+                }
                 Spacer()
                 Button("Quit Tock") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.dust)

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private let store = Store()
+    private let updater = Updater()
     private let navigation = SettingsNavigation()
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         let content = NSHostingController(rootView: CodeList(
             store: store,
+            updater: updater,
             addService: { [weak self] in self?.showSettings(.editor(nil)) },
             showSettings: { [weak self] in self?.showSettings(.list) },
             dismiss: { [weak self] in self?.popover.performClose(nil) }))
@@ -49,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
             window.contentMinSize = NSSize(width: 480, height: 460)
-            window.contentViewController = NSHostingController(rootView: SettingsView(store: store, navigation: navigation))
+            window.contentViewController = NSHostingController(rootView: SettingsView(store: store, updater: updater, navigation: navigation))
             window.setContentSize(size)
             window.center()
             window.delegate = self

@@ -37,6 +37,8 @@ open /Applications/Tock.app
 
 Tock turns on Launch at login the first time it runs. Change it in Settings.
 
+Tock updates itself with [Sparkle](https://sparkle-project.org). It checks for a new release once a day and asks before installing one; when an update arrives while you are working elsewhere, the popover's footer shows "Update to X.Y.Z" instead of interrupting. Settings has Check Now, and switches for automatic checks and for installing updates automatically when Tock quits.
+
 Releases are signed with a Developer ID and notarized by Apple, so macOS opens them without a warning and updates read your services silently. If you are upgrading from v0.1.0 or another ad-hoc signed build, macOS asks once per saved service whether Tock may use its keychain item; choose Always Allow. Builds from source are ad-hoc signed, so each new local build prompts the same way once.
 
 ## Use
